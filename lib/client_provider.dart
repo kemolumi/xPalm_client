@@ -14,17 +14,21 @@ enum KeyAction {
 }
 
 enum ControllerButton {
-  A(0),
-  B(1),
-  Y(2),
-  X(3),
-  LB(4),
-  RB(5),
-  BL(6),
-  BR(7),
-  Start(8),
-  Back(9),
-  Guide(10);
+  Up(0),
+  Down(1),
+  Left(2),
+  Right(3),
+  Start(4),
+  Back(5),
+  LeftThumb(6),
+  RightThumb(7),
+  LeftShoulder(8),
+  RightShoulder(9),
+  Guide(10),
+  A(11),
+  B(12),
+  X(13),
+  Y(14);
 
   const ControllerButton(this.value);
   final int value;
@@ -36,17 +40,6 @@ enum ControllerTrigger {
 
   const ControllerTrigger(this.value);
   final int value;
-}
-
-enum ControllerDpad {
-  Up(0, 1),
-  Down(0, -1),
-  Left(1, -1),
-  Right(1, 1);
-
-  const ControllerDpad(this.value, this.direction);
-  final int value;
-  final int direction;
 }
 
 enum ControllerJoystick {
@@ -71,14 +64,15 @@ class ClientProvider extends ChangeNotifier {
     destinationIp = InternetAddress(ip);
     destinationPort = port;
 
-    connection = true;
-    authorized = false;
-
     tcpClient = await RawSocket.connect(destinationIp, port);
     tcpClient.setOption(SocketOption.tcpNoDelay, true);
 
     udpClient =
         await RawDatagramSocket.bind(InternetAddress.anyIPv4, tcpClient.port);
+
+    connection = true;
+    authorized = false;
+    Timer.run(() => notifyListeners());
 
     authorizedEvent() {
       authorized = true;
@@ -90,7 +84,7 @@ class ClientProvider extends ChangeNotifier {
           return;
         }
         start = DateTime.now().millisecondsSinceEpoch;
-        tcpClient.write([6]);
+        tcpClient.write([5]);
       });
     }
 
@@ -126,7 +120,7 @@ class ClientProvider extends ChangeNotifier {
             authorizedEvent();
           case 2:
             vibrationEvent();
-          case 6:
+          case 5:
             pingPongEvent();
         }
       },
@@ -140,9 +134,11 @@ class ClientProvider extends ChangeNotifier {
     );
   }
 
-  authorize(int code) {
+  authorize(String code) {
     if (!connection) return;
-    tcpClient.write([1] + _int16ToUint8List(code));
+
+    tcpClient
+        .write([1] + code.split("").map((token) => int.parse(token)).toList());
   }
 
   sendKey(ControllerButton key, KeyAction action) {
@@ -154,26 +150,24 @@ class ClientProvider extends ChangeNotifier {
     tcpClient.write([3, trigger.value, power]);
   }
 
-  sendDpad(ControllerDpad dpad, KeyAction action) {
-    if (!connection) return;
-    tcpClient.write(
-        [4, dpad.value, action == KeyAction.release ? 0 : dpad.direction]);
-  }
-
   sendJoystick(ControllerJoystick joystick, int x, int y) {
     if (!connection) return;
     udpClient.send(
-      [5, joystick.value] + _int16ToUint8List(x) + _int16ToUint8List(y),
+      [4, joystick.value] + _int16ToUint8List(x) + _int16ToUint8List(y),
       destinationIp,
       destinationPort,
     );
   }
 
   disconnect() {
+    if (connection) {
+      tcpClient.close();
+      udpClient.close();
+    }
+
     connection = false;
     authorized = false;
-    tcpClient.close();
-    udpClient.close();
+
     Timer.run(() => notifyListeners());
   }
 
