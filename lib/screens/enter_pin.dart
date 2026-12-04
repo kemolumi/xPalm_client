@@ -1,6 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:fluttertoast/fluttertoast.dart';
 import '../client_provider.dart';
 import '../screens/interact.dart';
 import 'package:provider/provider.dart';
@@ -43,14 +42,13 @@ class _EnterPinState extends State<EnterPin> {
 
     if (!_clientProvider!.connection) {
       _handled = true;
-      Fluttertoast.showToast(
-        msg: "The server closed your connection.",
-        toastLength: Toast.LENGTH_SHORT,
-        gravity: ToastGravity.BOTTOM,
-        timeInSecForIosWeb: 1,
-        backgroundColor: Theme.of(context).cardColor,
-        textColor: Colors.white,
-        fontSize: 16.0,
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text("The server refused your connection."),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Theme.of(context).colorScheme.onErrorContainer,
+          duration: const Duration(seconds: 3),
+        ),
       );
       Navigator.popUntil(context, (route) => route.isFirst);
     } else if (_clientProvider!.authorized) {
@@ -100,7 +98,7 @@ class _EnterPinState extends State<EnterPin> {
             FilledButton(
               child: const Text('Authorize'),
               onPressed: () {
-                clientProvider.authorize(int.parse(code.text));
+                clientProvider.authorize(code.text);
               },
             ),
           ],

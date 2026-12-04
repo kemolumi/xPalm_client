@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../client_provider.dart';
 import 'package:provider/provider.dart';
@@ -85,7 +85,7 @@ class _InteractState extends State<Interact> {
                 child: Padding(
                   padding: EdgeInsets.all(15),
                   child: KeyPadButton(
-                    input: ControllerButton.BL,
+                    input: ControllerButton.LeftThumb,
                     height: 30,
                     width: 30,
                     borderRadius: 15,
@@ -97,7 +97,7 @@ class _InteractState extends State<Interact> {
                 child: Padding(
                   padding: EdgeInsets.all(15),
                   child: KeyPadButton(
-                    input: ControllerButton.BR,
+                    input: ControllerButton.RightThumb,
                     height: 30,
                     width: 30,
                     borderRadius: 15,
@@ -118,7 +118,7 @@ class _InteractState extends State<Interact> {
                   KeyPadButton(
                     height: 70,
                     width: 70,
-                    input: ControllerButton.LB,
+                    input: ControllerButton.LeftShoulder,
                     text: "LB",
                   ),
                 ]),
@@ -137,7 +137,7 @@ class _InteractState extends State<Interact> {
                   KeyPadButton(
                     height: 70,
                     width: 70,
-                    input: ControllerButton.RB,
+                    input: ControllerButton.RightShoulder,
                     text: "RB",
                   )
                 ]),
@@ -181,28 +181,28 @@ class _InteractState extends State<Interact> {
                     KeyPadButton(
                       height: 60,
                       width: 60,
-                      input: ControllerDpad.Up,
+                      input: ControllerButton.Up,
                       text: "↑",
                     ),
                     SizedBox(width: 12),
                     KeyPadButton(
                       height: 60,
                       width: 60,
-                      input: ControllerDpad.Left,
+                      input: ControllerButton.Left,
                       text: "←",
                     ),
                     SizedBox(width: 12),
                     KeyPadButton(
                       height: 60,
                       width: 60,
-                      input: ControllerDpad.Right,
+                      input: ControllerButton.Right,
                       text: "→",
                     ),
                     SizedBox(width: 12),
                     KeyPadButton(
                       height: 60,
                       width: 60,
-                      input: ControllerDpad.Down,
+                      input: ControllerButton.Down,
                       text: "↓",
                     ),
                   ],
@@ -428,16 +428,12 @@ class KeyPadButton extends StatelessWidget {
         onPointerDown: (_) {
           input.runtimeType == ControllerButton
               ? clientProvider.sendKey(input, KeyAction.press)
-              : input.runtimeType == ControllerDpad
-                  ? clientProvider.sendDpad(input, KeyAction.press)
-                  : clientProvider.sendTrigger(input, 255);
+              : clientProvider.sendTrigger(input, 255);
           HapticFeedback.lightImpact();
         },
         onPointerUp: (_) => input.runtimeType == ControllerButton
             ? clientProvider.sendKey(input, KeyAction.release)
-            : input.runtimeType == ControllerDpad
-                ? clientProvider.sendDpad(input, KeyAction.release)
-                : clientProvider.sendTrigger(input, 0),
+            : clientProvider.sendTrigger(input, 0),
         child: Container(
           height: height,
           width: width,
