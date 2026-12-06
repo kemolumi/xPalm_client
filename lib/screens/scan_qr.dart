@@ -79,8 +79,18 @@ class _ScanQrState extends State<ScanQr> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(title: const Text('Scan QR')),
-      body: MobileScanner(controller: _controller),
+      body: Center(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16.0),
+          child: SizedBox(
+            width: MediaQuery.of(context).size.width * 0.8,
+            height: MediaQuery.of(context).size.width * 0.8,
+            child: MobileScanner(controller: _controller),
+          ),
+        ),
+      ),
     );
   }
 }
