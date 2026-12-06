@@ -43,7 +43,6 @@ dependencies:
   mobile_scanner: ^7.5.0
   synchronized: ^3.6.1+1
   material3_expressive_loading_indicator: ^0.1.2
-  material_new_shapes: ^1.0.0
   fluttertoast: ^10.0.3
   qsu: ^1.100.0
 
