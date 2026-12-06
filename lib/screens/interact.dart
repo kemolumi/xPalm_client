@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:xpalm_client/components/ping_display.dart';
 import '../client_provider.dart';
 import 'package:provider/provider.dart';
 
@@ -40,7 +41,7 @@ class _InteractState extends State<Interact> {
   }
 
   void _onConnectionChange() {
-    if (!_clientProvider!.connection && mounted) {
+    if (!_clientProvider!.authorized && mounted) {
       Navigator.of(context).pop();
     }
   }
@@ -457,17 +458,6 @@ class KeyPadButton extends StatelessWidget {
           ]),
         ),
       ),
-    );
-  }
-}
-
-class PingDisplay extends StatelessWidget {
-  const PingDisplay({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Consumer<ClientProvider>(
-      builder: (context, clientProvider, _) => Text("${clientProvider.ping}ms"),
     );
   }
 }
