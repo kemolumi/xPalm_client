@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:synchronized/synchronized.dart';
 import 'package:vibration/vibration.dart';
 
 enum KeyAction {
@@ -52,129 +53,171 @@ enum ControllerJoystick {
 
 class ClientProvider extends ChangeNotifier {
   bool authorized = false;
-  bool connection = false;
-  late RawSocket tcpClient;
-  late RawDatagramSocket udpClient;
-  int ping = 0;
-  int start = DateTime.now().millisecondsSinceEpoch;
+  bool connected = false;
+  bool connecting = false;
+
+  RawSocket? tcpClient;
+  RawDatagramSocket? udpClient;
+
   late InternetAddress destinationIp;
   late int destinationPort;
 
-  connect(String ip, int port) async {
-    destinationIp = InternetAddress(ip);
-    destinationPort = port;
+  int ping = 0;
+  int _pingStamp = DateTime.now().millisecondsSinceEpoch;
+  Timer? _pingTimer;
 
-    tcpClient = await RawSocket.connect(destinationIp, port);
-    tcpClient.setOption(SocketOption.tcpNoDelay, true);
+  /// Serializes connect / disconnect.
+  final Lock _lifecycleLock = Lock();
 
-    udpClient =
-        await RawDatagramSocket.bind(InternetAddress.anyIPv4, tcpClient.port);
+  final Uint8List _joystickPacket = Uint8List(6)..[0] = 4;
+  late final ByteData _joystickView = ByteData.sublistView(_joystickPacket);
 
-    connection = true;
-    authorized = false;
-    Timer.run(() => notifyListeners());
+  Future<void> connect(String ip, int port) {
+    return _lifecycleLock.synchronized(() async {
+      // Tear down any previous connection first (lock already held).
+      _disconnectInternal();
 
-    authorizedEvent() {
-      authorized = true;
+      connecting = true;
       Timer.run(() => notifyListeners());
 
-      Timer.periodic(const Duration(seconds: 1), (timer) {
-        if (!connection || !authorized) {
-          timer.cancel();
-          return;
-        }
-        start = DateTime.now().millisecondsSinceEpoch;
-        tcpClient.write([5]);
-      });
-    }
+      final address = InternetAddress(ip);
+      RawSocket? tcp;
+      RawDatagramSocket? udp;
 
-    pingPongEvent() {
-      ping = DateTime.now().millisecondsSinceEpoch - start;
-      Timer.run(() => notifyListeners());
-    }
+      try {
+        tcp = await RawSocket.connect(address, port);
+        tcp.setOption(SocketOption.tcpNoDelay, true);
+        udp = await RawDatagramSocket.bind(InternetAddress.anyIPv4, tcp.port);
+      } catch (_) {
+        tcp?.close();
+        udp?.close();
 
-    vibrationEvent() {
-      final data = tcpClient.read(3);
-      if (data == null || data[0] == 0) {
-        Vibration.cancel();
-        return;
+        connecting = false;
+        Timer.run(() => notifyListeners());
+        rethrow;
       }
 
-      final duration =
-          ByteData.sublistView(data, 1, 3).getUint16(0, Endian.big);
+      destinationIp = address;
+      destinationPort = port;
+      tcpClient = tcp;
+      udpClient = udp;
+      connected = true;
+      authorized = false;
+      connecting = false;
 
-      Vibration.vibrate(duration: duration, amplitude: data[0]);
-    }
+      Timer.run(() => notifyListeners());
 
-    tcpClient.listen(
-      (event) {
-        if (!(event == RawSocketEvent.read)) return;
+      final socket = tcp;
+      socket.listen(
+        (event) {
+          // Ignore events from a socket that is no longer the active one.
+          if (event != RawSocketEvent.read || !identical(socket, tcpClient)) {
+            return;
+          }
 
-        final flag = tcpClient.read(1);
-        if (flag == null) return;
+          final flag = socket.read(1);
+          if (flag == null) return;
 
-        switch (flag[0]) {
-          case 0:
-            disconnect();
-          case 1:
-            authorizedEvent();
-          case 2:
-            vibrationEvent();
-          case 5:
-            pingPongEvent();
-        }
-      },
-      onError: (error) {
-        disconnect();
-      },
-      onDone: () {
-        disconnect();
-      },
-      cancelOnError: true,
-    );
+          switch (flag[0]) {
+            case 0:
+              disconnect();
+            case 1:
+              _authorizedEvent();
+            case 2:
+              _vibrationEvent(socket);
+            case 5:
+              _pingPongEvent();
+          }
+        },
+        onError: (error) => _onSocketClosed(socket),
+        onDone: () => _onSocketClosed(socket),
+        cancelOnError: true,
+      );
+    });
   }
 
-  authorize(String code) {
-    if (!connection) return;
-
-    tcpClient
-        .write([1] + code.split("").map((token) => int.parse(token)).toList());
+  void _onSocketClosed(RawSocket socket) {
+    // A stale socket closing must not tear down a newer connection.
+    if (identical(socket, tcpClient)) disconnect();
   }
 
-  sendKey(ControllerButton key, KeyAction action) {
-    tcpClient.write([2, key.value, action.value]);
+  void _authorizedEvent() {
+    if (!connected) return;
+    authorized = true;
+    Timer.run(() => notifyListeners());
+
+    _pingTimer?.cancel();
+    _pingTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!connected || !authorized) {
+        timer.cancel();
+        return;
+      }
+      _pingStamp = DateTime.now().millisecondsSinceEpoch;
+      tcpClient?.write([5]);
+    });
   }
 
-  sendTrigger(ControllerTrigger trigger, int power) {
-    if (!connection) return;
-    tcpClient.write([3, trigger.value, power]);
-  }
-
-  sendJoystick(ControllerJoystick joystick, int x, int y) {
-    if (!connection) return;
-    udpClient.send(
-      [4, joystick.value] + _int16ToUint8List(x) + _int16ToUint8List(y),
-      destinationIp,
-      destinationPort,
-    );
-  }
-
-  disconnect() {
-    if (connection) {
-      tcpClient.close();
-      udpClient.close();
-    }
-
-    connection = false;
-    authorized = false;
-
+  void _pingPongEvent() {
+    ping = DateTime.now().millisecondsSinceEpoch - _pingStamp;
     Timer.run(() => notifyListeners());
   }
 
-  Uint8List _int16ToUint8List(int value) {
-    ByteData byteData = ByteData(2);
-    byteData.setInt16(0, value, Endian.big);
+  void _vibrationEvent(RawSocket socket) {
+    final data = socket.read(3);
+    if (data == null || data[0] == 0) {
+      Vibration.cancel();
+      return;
+    }
 
-    return byteData.buffer.asUint8List();
+    final duration = ByteData.sublistView(data, 1, 3).getUint16(0, Endian.big);
+
+    Vibration.vibrate(duration: duration, amplitude: data[0]);
+  }
+
+  void authorize(String code) {
+    if (!connected) return;
+
+    tcpClient?.write(
+      [1] + code.split("").map((token) => int.parse(token)).toList(),
+    );
+  }
+
+  void sendKey(ControllerButton key, KeyAction action) {
+    if (!connected) return;
+    tcpClient?.write([2, key.value, action.value]);
+  }
+
+  void sendTrigger(ControllerTrigger trigger, int power) {
+    if (!connected) return;
+    tcpClient?.write([3, trigger.value, power]);
+  }
+
+  void sendJoystick(ControllerJoystick joystick, int x, int y) {
+    if (!connected) return;
+    _joystickPacket[1] = joystick.value;
+    _joystickView.setInt16(2, x, Endian.big);
+    _joystickView.setInt16(4, y, Endian.big);
+    udpClient?.send(_joystickPacket, destinationIp, destinationPort);
+  }
+
+  Future<void> disconnect() {
+    return _lifecycleLock.synchronized(_disconnectInternal);
+  }
+
+  void _disconnectInternal() {
+    final wasConnected = connected || tcpClient != null || udpClient != null;
+
+    _pingTimer?.cancel();
+    _pingTimer = null;
+
+    tcpClient?.close();
+    udpClient?.close();
+    tcpClient = null;
+    udpClient = null;
+
+    connected = false;
+    authorized = false;
+
+    if (wasConnected) Timer.run(() => notifyListeners());
   }
 }
