@@ -40,6 +40,12 @@ dependencies:
   vibration: ^3.2.0
   flutter_multicast_lock: ^1.2.1
   material_ui: ^1.12.0
+  mobile_scanner: ^7.5.0
+  synchronized: ^3.6.1+1
+  material3_expressive_loading_indicator: ^0.1.2
+  material_new_shapes: ^1.0.0
+  fluttertoast: ^10.0.3
+  qsu: ^1.100.0
 
 dev_dependencies:
   flutter_test:
