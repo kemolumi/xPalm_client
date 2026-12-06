@@ -42,7 +42,11 @@ class _InteractState extends State<Interact> {
 
   void _onConnectionChange() {
     if (!_clientProvider!.authorized && mounted) {
-      Navigator.of(context).pop();
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+      ]);
+      Navigator.popUntil(context, (route) => route.isFirst);
     }
   }
 
