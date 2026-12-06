@@ -1,14 +1,15 @@
+import 'package:fluttertoast/fluttertoast.dart';
+import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:xpalm_client/utils/servers_set.dart';
 import '../client_provider.dart';
 import '../screens/interact.dart';
 import 'package:provider/provider.dart';
 
 class EnterPin extends StatefulWidget {
-  final String ip, name;
-  final int port;
-  const EnterPin(
-      {super.key, required this.ip, required this.name, required this.port});
+  final ServerInfo info;
+  const EnterPin({super.key, required this.info});
 
   @override
   State<StatefulWidget> createState() => _EnterPinState();
@@ -23,7 +24,7 @@ class _EnterPinState extends State<EnterPin> {
   void initState() {
     super.initState();
     Provider.of<ClientProvider>(context, listen: false)
-        .connect(widget.ip, widget.port);
+        .connect(widget.info.ip.address, widget.info.port);
   }
 
   @override
@@ -40,22 +41,24 @@ class _EnterPinState extends State<EnterPin> {
   void _onConnectionChange() {
     if (_handled || !mounted) return;
 
-    if (!_clientProvider!.connection) {
+    if (!_clientProvider!.connected && !_clientProvider!.connecting) {
       _handled = true;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text("The server refused your connection."),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: Theme.of(context).colorScheme.onErrorContainer,
-          duration: const Duration(seconds: 3),
-        ),
+      Fluttertoast.showToast(
+        msg: "The connection has been closed.",
+        toastLength: Toast.LENGTH_SHORT,
+        gravity: ToastGravity.BOTTOM,
+        timeInSecForIosWeb: 1,
+        backgroundColor: Theme.of(context).cardColor.withValues(alpha: 0.8),
+        textColor: Colors.white,
+        fontSize: 16.0,
       );
       Navigator.popUntil(context, (route) => route.isFirst);
     } else if (_clientProvider!.authorized) {
       _handled = true;
       Navigator.of(context).pop();
       Navigator.of(context).push(
-        MaterialPageRoute(builder: (context) => Interact(name: widget.name)),
+        MaterialPageRoute(
+            builder: (context) => Interact(name: widget.info.name)),
       );
     }
   }
@@ -63,9 +66,6 @@ class _EnterPinState extends State<EnterPin> {
   @override
   void dispose() {
     _clientProvider?.removeListener(_onConnectionChange);
-    if (!_clientProvider!.authorized) {
-      _clientProvider!.disconnect();
-    }
     super.dispose();
   }
 
@@ -73,35 +73,81 @@ class _EnterPinState extends State<EnterPin> {
   Widget build(BuildContext context) {
     return Consumer<ClientProvider>(
       builder: (context, clientProvider, _) {
-        return AlertDialog(
-          title: Text("Connect to ${widget.name}"),
-          content: TextField(
-            controller: code,
-            textAlign: TextAlign.center,
-            maxLength: 4,
-            keyboardType: TextInputType.number,
-            inputFormatters: <TextInputFormatter>[
-              FilteringTextInputFormatter.digitsOnly,
-            ],
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              labelText: "Authorize code",
+        return Center(
+          child: SizedBox(
+            width: !clientProvider.connecting && clientProvider.connected
+                ? null
+                : 120,
+            height: !clientProvider.connecting && clientProvider.connected
+                ? null
+                : 120,
+            child: AlertDialog(
+              alignment: Alignment.center,
+              contentPadding: EdgeInsets.zero,
+              insetPadding: EdgeInsets.zero,
+              content: !clientProvider.connecting && clientProvider.connected
+                  ? Padding(
+                      padding: const EdgeInsetsGeometry.directional(
+                        top: 20,
+                        start: 20,
+                        end: 20,
+                        bottom: 20,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.start,
+                        spacing: 12,
+                        children: [
+                          Text(
+                            "Connect to ${widget.info.name}",
+                            style: Theme.of(context).textTheme.titleLarge,
+                            textAlign: TextAlign.center,
+                          ),
+                          TextField(
+                            controller: code,
+                            textAlign: TextAlign.center,
+                            maxLength: 4,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: <TextInputFormatter>[
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            decoration: const InputDecoration(
+                              border: OutlineInputBorder(),
+                              labelText: "PIN",
+                            ),
+                          ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              TextButton(
+                                child: const Text('Cancel'),
+                                onPressed: () {
+                                  _clientProvider!.disconnect();
+                                  Navigator.of(context).pop();
+                                },
+                              ),
+                              FilledButton(
+                                child: const Text('Authorize'),
+                                onPressed: () {
+                                  clientProvider.authorize(code.text);
+                                },
+                              ),
+                            ],
+                          )
+                        ],
+                      ),
+                    )
+                  : Center(
+                      child: SizedBox(
+                        width: 80,
+                        height: 80,
+                        child: ExpressiveLoadingIndicator(
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                    ),
             ),
           ),
-          actions: <Widget>[
-            TextButton(
-              child: const Text('Cancel'),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            FilledButton(
-              child: const Text('Authorize'),
-              onPressed: () {
-                clientProvider.authorize(code.text);
-              },
-            ),
-          ],
         );
       },
     );
