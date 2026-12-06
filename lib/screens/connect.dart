@@ -1,14 +1,9 @@
 import 'dart:async';
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
-
-import 'package:collection/collection.dart';
-import 'package:flutter_multicast_lock/flutter_multicast_lock.dart';
 import 'package:provider/provider.dart';
+import 'package:xpalm_client/screens/scan_qr.dart';
+import 'package:xpalm_client/utils/beacon_receiver.dart';
 import '../client_provider.dart';
-import 'manual_connect.dart';
 import 'enter_pin.dart';
 
 class Connect extends StatefulWidget {
@@ -20,7 +15,7 @@ class Connect extends StatefulWidget {
 
 class _ConnectState extends State<Connect> {
   late ClientProvider clientProvider;
-  ServersMulticast serverSearch = ServersMulticast();
+  BeaconReceiver serverSearch = BeaconReceiver();
 
   @override
   void initState() {
@@ -46,145 +41,69 @@ class _ConnectState extends State<Connect> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text("xPalm Client"),
-        actions: [
-          IconButton(
-              onPressed: () => showModalBottomSheet(
-                    isScrollControlled: true,
-                    showDragHandle: true,
-                    isDismissible: false,
-                    enableDrag: false,
-                    context: context,
-                    builder: (context) => const PopScope(
-                      canPop: false,
-                      child: ManualConnect(),
-                    ),
-                  ),
-              icon: const Icon(Icons.sync_alt))
-        ],
-      ),
       body: RefreshIndicator(
         onRefresh: () async {
           serverSearch.dispose();
           serverSearch.bind();
           await Future.delayed(const Duration(seconds: 1));
         },
-        child: ValueListenableBuilder(
-          builder: (context, sv, __) => ListView.builder(
-            itemBuilder: (context, index) => InkWell(
-              onTap: () => showDialog(
-                barrierDismissible: false,
-                context: context,
-                builder: (context) => PopScope(
-                  canPop: false,
-                  child: EnterPin(
-                    ip: sv[index].ip.address,
-                    port: sv[index].port,
-                    name: sv[index].name,
-                  ),
-                ),
-              ),
-              child: ListTile(
-                leading: const Icon(Icons.laptop_windows),
-                title: Text(sv[index].name),
-                subtitle: Text("${sv[index].ip.address}:${sv[index].port}"),
-                trailing: const Icon(Icons.link),
+        child: CustomScrollView(
+          slivers: [
+            const SliverAppBar.large(
+              leading: Icon(Icons.dangerous),
+              title: Text("Ctrlctrl client"),
+            ),
+            ValueListenableBuilder(
+              valueListenable: serverSearch.serversSet,
+              builder: (context, sv, _) => SliverList.builder(
+                itemCount: sv.length,
+                itemBuilder: (context, index) {
+                  final info = sv.elementAt(index);
+                  return InkWell(
+                    onTap: () => showDialog(
+                      barrierDismissible: false,
+                      context: context,
+                      builder: (context) => PopScope(
+                        canPop: false,
+                        child: EnterPin(info: info),
+                      ),
+                    ),
+                    child: ListTile(
+                      leading: const Icon(Icons.laptop_windows),
+                      title: Text(info.name),
+                      subtitle: Text("${info.ip.address}:${info.port}"),
+                      trailing: const Icon(Icons.link),
+                    ),
+                  );
+                },
               ),
             ),
-            itemCount: sv.length,
-          ),
-          valueListenable: serverSearch.serversList,
+          ],
         ),
       ),
-    );
-  }
-}
-
-class ServersMulticast {
-  late RawDatagramSocket socket;
-  InternetAddress multicastGroup = InternetAddress("224.3.29.115");
-  int port = 45783;
-
-  ListNotifier serversList = ListNotifier();
-  late Timer sendTask;
-
-  final flutterMulticastLock = FlutterMulticastLock();
-
-  bind() async {
-    await flutterMulticastLock.acquireMulticastLock();
-
-    socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, port);
-    socket.joinMulticast(multicastGroup);
-    socket.readEventsEnabled = true;
-
-    socket.listen(
-      (RawSocketEvent event) {
-        if (event == RawSocketEvent.read) {
-          final datagram = socket.receive();
-          if (datagram != null && socket.address != datagram.address) {
-            final message = datagram.data;
-            if (message.first == 1) {
-              final serverName = String.fromCharCodes(message.sublist(3));
-              final serverInfo = ServerInfo(
-                name: serverName,
-                ip: datagram.address,
-                port: ByteData.sublistView(message.sublist(1, 3)).getUint16(0),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        spacing: 8,
+        children: [
+          FloatingActionButton.extended(
+            heroTag: "qrFloat",
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (context) => const ScanQr()),
               );
-              if (serversList.value.firstWhereOrNull((element) =>
-                      element.ip.address == serverInfo.ip.address) ==
-                  null) {
-                serversList.add(
-                  ServerInfo(
-                    name: serverName,
-                    ip: datagram.address,
-                    port: ByteData.sublistView(message.sublist(1, 3))
-                        .getUint16(0),
-                  ),
-                );
-              }
-            }
-          }
-        }
-      },
+            },
+            icon: const Icon(Icons.qr_code),
+            label: const Text("Scan QR code"),
+          ),
+          FloatingActionButton.extended(
+            heroTag: "manualFloat",
+            onPressed: () {},
+            icon: const Icon(Icons.edit),
+            label: const Text("Connect manually"),
+          ),
+        ],
+      ),
     );
-
-    socket.send([0], multicastGroup, port);
-    sendTask = Timer.periodic(
-      const Duration(seconds: 1),
-      (timer) {
-        socket.send([0], multicastGroup, port);
-      },
-    );
-  }
-
-  dispose() async {
-    sendTask.cancel();
-    serversList.clear();
-
-    await flutterMulticastLock.releaseMulticastLock();
-    socket.close();
-  }
-}
-
-class ServerInfo {
-  final String name;
-  final InternetAddress ip;
-  final int port;
-
-  ServerInfo({required this.name, required this.ip, required this.port});
-}
-
-class ListNotifier extends ValueNotifier<List<ServerInfo>> {
-  ListNotifier() : super([]);
-
-  void add(ServerInfo listItem) {
-    value.add(listItem);
-    notifyListeners();
-  }
-
-  void clear() {
-    value.clear();
-    notifyListeners();
   }
 }
