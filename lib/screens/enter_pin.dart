@@ -44,12 +44,13 @@ class _EnterPinState extends State<EnterPin> {
     if (!_clientProvider!.connected && !_clientProvider!.connecting) {
       _handled = true;
       Fluttertoast.showToast(
-        msg: "The connection has been closed.",
+        msg: "Disconnected from ${widget.info.name}.",
         toastLength: Toast.LENGTH_SHORT,
         gravity: ToastGravity.BOTTOM,
         timeInSecForIosWeb: 1,
-        backgroundColor: Theme.of(context).cardColor.withValues(alpha: 0.8),
-        textColor: Colors.white,
+        backgroundColor:
+            Theme.of(context).colorScheme.errorContainer.withValues(alpha: 0.8),
+        textColor: Theme.of(context).colorScheme.error,
         fontSize: 16.0,
       );
       Navigator.popUntil(context, (route) => route.isFirst);
@@ -98,8 +99,18 @@ class _EnterPinState extends State<EnterPin> {
                         mainAxisAlignment: MainAxisAlignment.start,
                         spacing: 12,
                         children: [
+                          Container(
+                            width: 32,
+                            height: 32,
+                            decoration: ShapeDecoration(
+                              color: Theme.of(context).colorScheme.primary,
+                              shape: MaterialShapeBorder(
+                                shape: MaterialShapes.arrow,
+                              ),
+                            ),
+                          ),
                           Text(
-                            "Connect to ${widget.info.name}",
+                            "Authorize ${widget.info.name}",
                             style: Theme.of(context).textTheme.titleLarge,
                             textAlign: TextAlign.center,
                           ),
@@ -118,6 +129,7 @@ class _EnterPinState extends State<EnterPin> {
                           ),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.end,
+                            spacing: 8,
                             children: [
                               TextButton(
                                 child: const Text('Cancel'),
@@ -127,8 +139,24 @@ class _EnterPinState extends State<EnterPin> {
                                 },
                               ),
                               FilledButton(
-                                child: const Text('Authorize'),
+                                child: const Text('Confirm'),
                                 onPressed: () {
+                                  if (code.text.length != 4) {
+                                    Fluttertoast.showToast(
+                                      msg: "4 digit PIN required.",
+                                      toastLength: Toast.LENGTH_SHORT,
+                                      gravity: ToastGravity.BOTTOM,
+                                      timeInSecForIosWeb: 1,
+                                      backgroundColor: Theme.of(context)
+                                          .colorScheme
+                                          .errorContainer
+                                          .withValues(alpha: 0.8),
+                                      textColor:
+                                          Theme.of(context).colorScheme.error,
+                                      fontSize: 16.0,
+                                    );
+                                    return;
+                                  }
                                   clientProvider.authorize(code.text);
                                 },
                               ),
