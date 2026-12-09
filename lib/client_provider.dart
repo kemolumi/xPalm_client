@@ -223,7 +223,7 @@ class ClientProvider extends ChangeNotifier {
   }
 
   void _vibrationEvent(RawSocket socket) {
-    final data = socket.read(3);
+    final data = socket.read(1);
 
     if (!vibration) return;
 
@@ -232,8 +232,7 @@ class ClientProvider extends ChangeNotifier {
       return;
     }
 
-    final duration = ByteData.sublistView(data, 1, 3).getUint16(0, Endian.big);
-    Vibration.vibrate(duration: duration, amplitude: data[0]);
+    Vibration.vibrate(duration: 10000, amplitude: data[0]);
   }
 
   void authorize(String code) {
