@@ -25,7 +25,7 @@ class SettingsGroup extends StatelessWidget {
     super.key,
     required this.title,
     required this.tiles,
-    this.outerRadius = 12,
+    this.outerRadius = 32,
     this.gap = 4,
   });
 
