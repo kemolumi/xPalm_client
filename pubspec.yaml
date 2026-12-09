@@ -47,6 +47,7 @@ dependencies:
   qsu: ^1.100.0
   shared_preferences: ^2.5.6
   uuid: ^4.6.0
+  dynamic_color: ^2.1.0
 
 dev_dependencies:
   flutter_test:
