@@ -101,10 +101,10 @@ class _SettingsCard extends StatelessWidget {
             leading: Container(
               padding: const EdgeInsets.all(8),
               decoration: ShapeDecoration(
-                color: colors.secondary,
+                color: colors.primary,
                 shape: tile.iconShape,
               ),
-              child: Icon(tile.icon, color: colors.onSecondary),
+              child: Icon(tile.icon, color: colors.onPrimary),
             ),
             title: Text(tile.title),
             subtitle: tile.subtitle != null ? Text(tile.subtitle!) : null,
