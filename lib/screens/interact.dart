@@ -292,8 +292,9 @@ class JoyStickCustom extends StatefulWidget {
 }
 
 class _JoyStickCustomState extends State<JoyStickCustom> {
+  Timer? _timer;
+  Offset? whilePan;
   Offset? beginPan;
-  bool _isOnCooldown = false;
 
   @override
   Widget build(BuildContext context) {
@@ -303,30 +304,36 @@ class _JoyStickCustomState extends State<JoyStickCustom> {
         builder: (context, clientProvider, _) => GestureDetector(
               onPanDown: (details) => setState(() {
                 beginPan = details.localPosition;
-              }),
-              onPanUpdate: (details) {
-                if (!_isOnCooldown) {
-                  double currentX = (details.localPosition.dx - beginPan!.dx) /
-                      (screen.height / (widget.divisionFactor * 2));
-                  double currentY = (details.localPosition.dy - beginPan!.dy) /
-                      (screen.height / (widget.divisionFactor * 2));
+                _timer = Timer.periodic(
+                    Duration(
+                      microseconds:
+                          (1000000 / clientProvider.joystickPollingRate)
+                              .toInt(),
+                    ), (_) {
+                  final sendPan = whilePan;
+                  if (sendPan != null) {
+                    double currentX = (sendPan.dx - beginPan!.dx) /
+                        (screen.height / (widget.divisionFactor * 2));
+                    double currentY = (sendPan.dy - beginPan!.dy) /
+                        (screen.height / (widget.divisionFactor * 2));
 
-                  double radius = sqrt(pow(currentX, 2) + pow(currentY, 2));
+                    double radius = sqrt(pow(currentX, 2) + pow(currentY, 2));
 
-                  if (radius > 1) {
-                    currentX /= radius;
-                    currentY /= radius;
+                    if (radius > 1) {
+                      currentX /= radius;
+                      currentY /= radius;
+                    }
+
+                    clientProvider.sendJoystick(widget.position,
+                        (currentX * 32767).floor(), (currentY * 32767).floor());
                   }
-
-                  clientProvider.sendJoystick(widget.position,
-                      (currentX * 32767).floor(), (currentY * 32767).floor());
-
-                  _isOnCooldown = true;
-                  Future.delayed(const Duration(milliseconds: 15),
-                      () => _isOnCooldown = false);
-                }
-              },
+                });
+              }),
+              onPanUpdate: (details) => whilePan = details.localPosition,
               onPanEnd: (_) => setState(() {
+                _timer?.cancel();
+                _timer = null;
+                whilePan = null;
                 beginPan = null;
 
                 clientProvider.sendJoystick(widget.position, 0, 0);
