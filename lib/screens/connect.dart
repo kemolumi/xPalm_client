@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:xpalm_client/screens/scan_qr.dart';
+import 'package:xpalm_client/screens/settings.dart';
 import 'package:xpalm_client/utils/beacon_receiver.dart';
 import '../client_provider.dart';
 import 'enter_pin.dart';
@@ -49,9 +50,24 @@ class _ConnectState extends State<Connect> {
         },
         child: CustomScrollView(
           slivers: [
-            const SliverAppBar.large(
-              leading: Icon(Icons.dangerous),
-              title: Text("Ctrlctrl client"),
+            SliverAppBar.large(
+              leading: const Icon(Icons.dangerous),
+              title: const Text("Ctrlctrl client"),
+              actions: [
+                Padding(
+                  padding: const EdgeInsetsGeometry.only(right: 8),
+                  child: IconButton(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (context) => const Settings(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.settings_outlined),
+                  ),
+                ),
+              ],
             ),
             ValueListenableBuilder(
               valueListenable: serverSearch.serversSet,
