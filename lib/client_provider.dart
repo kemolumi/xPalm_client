@@ -1,9 +1,12 @@
 // ignore_for_file: constant_identifier_names
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:synchronized/synchronized.dart';
+import 'package:uuid/uuid.dart';
 import 'package:vibration/vibration.dart';
 
 enum KeyAction {
@@ -52,6 +55,13 @@ enum ControllerJoystick {
 }
 
 class ClientProvider extends ChangeNotifier {
+  late SharedPreferences _prefs;
+
+  late Uint8List deviceId;
+  late String? deviceName;
+  late int joystickPollingRate;
+  late bool vibration;
+
   bool authorized = false;
   bool connected = false;
   bool connecting = false;
@@ -72,13 +82,53 @@ class ClientProvider extends ChangeNotifier {
   final Uint8List _joystickPacket = Uint8List(6)..[0] = 4;
   late final ByteData _joystickView = ByteData.sublistView(_joystickPacket);
 
+  void _update() {
+    Timer.run(notifyListeners);
+  }
+
+  ClientProvider(SharedPreferences prefs) {
+    _prefs = prefs;
+
+    final deviceIdRead = prefs.getString('deviceId');
+
+    if (deviceIdRead == null) {
+      deviceId = const Uuid().v4obj().toBytes();
+      prefs.setString('deviceId', base64Encode(deviceId));
+      return;
+    }
+
+    deviceId = base64Decode(deviceIdRead);
+    deviceName = prefs.getString('deviceName');
+
+    joystickPollingRate = prefs.getInt('joystickPollingRate') ?? 250;
+    vibration = prefs.getBool('vibration') ?? true;
+  }
+
+  void setDeviceName(String newDeviceName) {
+    deviceName = newDeviceName;
+    _prefs.setString('deviceName', newDeviceName);
+    _update();
+  }
+
+  void setJoystickPollingRate(int pollingRate) {
+    joystickPollingRate = pollingRate;
+    _prefs.setInt('joystickPollingRate', pollingRate);
+    _update();
+  }
+
+  void setVibration(bool value) {
+    vibration = value;
+    _prefs.setBool('vibration', value);
+    _update();
+  }
+
   Future<void> connect(String ip, int port) {
     return _lifecycleLock.synchronized(() async {
       // Tear down any previous connection first (lock already held).
       _disconnectInternal();
 
       connecting = true;
-      Timer.run(() => notifyListeners());
+      _update();
 
       final address = InternetAddress(ip);
       RawSocket? tcp;
@@ -88,12 +138,22 @@ class ClientProvider extends ChangeNotifier {
         tcp = await RawSocket.connect(address, port);
         tcp.setOption(SocketOption.tcpNoDelay, true);
         udp = await RawDatagramSocket.bind(InternetAddress.anyIPv4, tcp.port);
+
+        if (deviceName == null) {
+          tcp.write([7, 0] + deviceId);
+        } else {
+          final encodedDeviceName = const Utf8Encoder().convert(deviceName!);
+          tcp.write(
+            [7, encodedDeviceName.length] + deviceId + encodedDeviceName,
+          );
+        }
       } catch (_) {
         tcp?.close();
         udp?.close();
 
         connecting = false;
-        Timer.run(() => notifyListeners());
+        _update();
+
         rethrow;
       }
 
@@ -105,7 +165,7 @@ class ClientProvider extends ChangeNotifier {
       authorized = false;
       connecting = false;
 
-      Timer.run(() => notifyListeners());
+      _update();
 
       final socket = tcp;
       socket.listen(
@@ -144,7 +204,7 @@ class ClientProvider extends ChangeNotifier {
   void _authorizedEvent() {
     if (!connected) return;
     authorized = true;
-    Timer.run(() => notifyListeners());
+    _update();
 
     _pingTimer?.cancel();
     _pingTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -159,18 +219,20 @@ class ClientProvider extends ChangeNotifier {
 
   void _pingPongEvent() {
     ping = DateTime.now().millisecondsSinceEpoch - _pingStamp;
-    Timer.run(() => notifyListeners());
+    _update();
   }
 
   void _vibrationEvent(RawSocket socket) {
     final data = socket.read(3);
+
+    if (!vibration) return;
+
     if (data == null || data[0] == 0) {
       Vibration.cancel();
       return;
     }
 
     final duration = ByteData.sublistView(data, 1, 3).getUint16(0, Endian.big);
-
     Vibration.vibrate(duration: duration, amplitude: data[0]);
   }
 
@@ -218,6 +280,6 @@ class ClientProvider extends ChangeNotifier {
     connected = false;
     authorized = false;
 
-    if (wasConnected) Timer.run(() => notifyListeners());
+    if (wasConnected) _update();
   }
 }
