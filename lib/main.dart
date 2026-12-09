@@ -2,22 +2,28 @@ import 'package:material_ui/material_ui.dart';
 import 'package:animations/animations.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'client_provider.dart';
 import 'screens/connect.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-  runApp(const Core());
+
+  final SharedPreferences prefs = await SharedPreferences.getInstance();
+
+  runApp(Core(prefs: prefs));
 }
 
 class Core extends StatelessWidget {
-  const Core({super.key});
+  final SharedPreferences prefs;
+
+  const Core({super.key, required this.prefs});
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
-      create: (context) => ClientProvider(),
+      create: (context) => ClientProvider(prefs),
       builder: (context, _) => MaterialApp(
         theme: ThemeData(
           colorSchemeSeed: Colors.blue,
@@ -33,6 +39,8 @@ class Core extends StatelessWidget {
           ),
         ),
         darkTheme: ThemeData(
+          // ignore: deprecated_member_use
+          sliderTheme: const SliderThemeData(year2023: false),
           brightness: Brightness.dark,
           colorSchemeSeed: Colors.blue,
           pageTransitionsTheme: const PageTransitionsTheme(
