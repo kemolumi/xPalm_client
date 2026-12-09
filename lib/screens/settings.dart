@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../client_provider.dart';
@@ -50,8 +52,18 @@ class _SettingsState extends State<Settings> {
                       ),
                       title: "Device name",
                       subtitle: "Display name on Ctrlctrl host",
-                      below: TextField(
+                      below: TextFormField(
                         controller: _deviceNameController,
+                        autovalidateMode: AutovalidateMode.always,
+                        validator: (value) {
+                          if (value == null) return null;
+
+                          if (const Utf8Encoder().convert(value).length > 148) {
+                            return "Name too heavy! Rejected! >:3";
+                          }
+
+                          return null;
+                        },
                         onChanged: clientProvider.setDeviceName,
                         decoration: InputDecoration(
                           hint: Text(
