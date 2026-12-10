@@ -89,6 +89,11 @@ class ClientProvider extends ChangeNotifier {
   ClientProvider(SharedPreferences prefs) {
     _prefs = prefs;
 
+    deviceName = prefs.getString('deviceName');
+
+    joystickPollingRate = prefs.getInt('joystickPollingRate') ?? 60;
+    vibration = prefs.getBool('vibration') ?? true;
+
     final deviceIdRead = prefs.getString('deviceId');
 
     if (deviceIdRead == null) {
@@ -98,10 +103,6 @@ class ClientProvider extends ChangeNotifier {
     }
 
     deviceId = base64Decode(deviceIdRead);
-    deviceName = prefs.getString('deviceName');
-
-    joystickPollingRate = prefs.getInt('joystickPollingRate') ?? 250;
-    vibration = prefs.getBool('vibration') ?? true;
   }
 
   void setDeviceName(String newDeviceName) {
